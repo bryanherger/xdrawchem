@@ -39,7 +39,7 @@ jobs:
           echo "TAG=$TAG"
           echo "==="
 
-          MAX_WAIT=1200
+          MAX_WAIT=2400
           INTERVAL=30
           ELAPSED=0
 
@@ -65,18 +65,24 @@ jobs:
 
           while [ $ELAPSED -lt $MAX_WAIT ]; do
             DEB_ID=$(fetch_artifact "release-deb-noble")
+            DEB_JAMMY_ID=$(fetch_artifact "release-deb-jammy")
             RPM_ID=$(fetch_artifact "release-rpm-rocky-9")
+            RPM_FEDORA_ID=$(fetch_artifact "release-rpm-fedora-41")
             MAC_ID=$(fetch_artifact "release-mac")
             WIN_ID=$(fetch_artifact "release-windows")
-            echo "  DEB=${DEB_ID:-(pending)} RPM=${RPM_ID:-(pending)} MAC=${MAC_ID:-(pending)} WIN=${WIN_ID:-(pending)}  (${ELAPSED}s elapsed)"
-            if [ -n "$DEB_ID" ] && [ -n "$RPM_ID" ] && [ -n "$MAC_ID" ] && [ -n "$WIN_ID" ]; then
+            echo "  DEB=${DEB_ID:-(pending)} DEB_JAMMY=${DEB_JAMMY_ID:-(pending)} RPM=${RPM_ID:-(pending)} RPM_FEDORA=${RPM_FEDORA_ID:-(pending)} MAC=${MAC_ID:-(pending)} WIN=${WIN_ID:-(pending)}  (${ELAPSED}s elapsed)"
+            if [ -n "$DEB_ID" ] && [ -n "$DEB_JAMMY_ID" ] && [ -n "$RPM_ID" ] && [ -n "$RPM_FEDORA_ID" ] && [ -n "$MAC_ID" ] && [ -n "$WIN_ID" ]; then
               break
             fi
             sleep $INTERVAL
             ELAPSED=$((ELAPSED + INTERVAL))
           done
 
-          # Download whatever we found (partial release is still useful)
+          # Download the artifacts.  Fail before creating the release if any
+          # expected artifact is missing, so a slow platform build cannot
+          # silently produce an incomplete release; re-run this job once the
+          # remaining build workflow has finished.
+          MISSING=""
           for NAME in release-deb-noble release-deb-jammy release-rpm-rocky-9 release-rpm-fedora-41 release-mac release-windows; do
             ART_ID=$(fetch_artifact "$NAME")
             if [ -n "$ART_ID" ]; then
@@ -106,9 +112,15 @@ jobs:
               done
               rm /tmp/art.zip
             else
-              echo "Artifact $NAME not found after ${ELAPSED}s — skipping."
+              echo "Artifact $NAME not found after ${ELAPSED}s."
+              MISSING="$MISSING $NAME"
             fi
           done
+
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing release artifacts:$MISSING"
+            exit 1
+          fi
 
           echo "=== Release assets ==="
           ls -lh release-assets/ || echo "(none)"
@@ -120,9 +132,9 @@ jobs:
       - name: Extract changelog section
         id: changelog
         run: |
-          if [ -f xdrawchem/CHANGELOG.md ]; then
+          if [ -f CHANGELOG.md ]; then
             awk '/^## /{if(found)exit; found=1; next} found{print}' \
-              xdrawchem/CHANGELOG.md > /tmp/release-notes.md
+              CHANGELOG.md > /tmp/release-notes.md
           else
             echo "See commit history for changes in this release." \
               > /tmp/release-notes.md

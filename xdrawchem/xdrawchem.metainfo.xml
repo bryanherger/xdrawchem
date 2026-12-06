@@ -70,14 +70,19 @@
   </screenshots>
 
   <releases>
-    <release version="2.1.1" date="2026-11-11" type="stable">
+    <release version="2.1.1" date="2026-12-06" type="stable">
       <description>
-        <p>XDrawChem 2.1.1 — stereochemistry correctness release.</p>
+        <p>XDrawChem 2.1.1 — stereochemistry and structure-layout release.</p>
         <ul>
+          <li>New CoordGen layout engine fixes fused-ring and crowded-substituent collisions, including caffeine</li>
+          <li>Atom labels are offset clear of bonds and of each other, so glucose no longer renders as &quot;OHOH&quot;</li>
+          <li>Stereocentre hydrogens are real atoms and bonds, with a perception-chosen wedge; opt-in via Tools &#8594; Show implicit hydrogens</li>
           <li>CIP R/S labels are now correct for structures parsed from SMILES, and the wedge that goes with the descriptor is drawn</li>
           <li>CIP labels remain off by default; enable via Tools &#8594; Show CIP labels or XDRAWCHEM_ENABLE_CIP_LABELS</li>
           <li>Cis/trans double bonds imported from SMILES are drawn in the geometry they were specified with</li>
-          <li>Fix crash when reading a molfile whose atoms shared a screen position</li>
+          <li>Fix molfile import: empty atom labels, misplaced wedges, added hydrogens, and a crash on coincident atoms</li>
+          <li>Ring double bonds draw their second line inside the ring</li>
+          <li>XDrawChem source is now BSD-3-Clause; distributed binaries remain GPL-2.0 because OpenBabel is linked</li>
         </ul>
       </description>
     </release>

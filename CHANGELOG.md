@@ -5,7 +5,34 @@ Entries are derived from the Debian changelog and commit history.
 
 ---
 
-## 2.1.1 — 2026-11-11
+## 2.1.1 — 2026-12-06
+
+XDrawChem 2.1.1 is a stereochemistry and structure-layout release. It fixes
+the CIP and molfile defects that made imported structures unreliable, replaces
+the 1998-era layout engine, and relicenses XDrawChem's own source under
+BSD-3-Clause.
+
+### Improvements
+- **New structure layout engine — CoordGen.** The JMDraw/JChemPaint engine
+  (1997–2000) could place a substituent on top of an existing atom in fused ring
+  systems: caffeine came out with two atoms effectively coincident and bond
+  angles of 60° and 180° (issue #30). Patching that engine removed the symptom,
+  not the quality ceiling, so it is replaced with Schrödinger's CoordGen — the
+  layout engine RDKit has used by default since 2019.03. CoordGen is
+  BSD-3-Clause, C++11, layout-only, and vendored at upstream commit d20e735
+  (v3.0.2) with two local build fixes recorded in `third_party/coordgen/VENDOR.md`.
+  Coordinates are still scaled to the user's bond-length preference. Set
+  `XDRAW_LEGACY_SDG=1` to use the old engine for one release; it is also the
+  fallback if CoordGen returns no usable coordinates.
+- **Stereocentre hydrogens are now real atoms and bonds.** The old code painted
+  an implicit hydrogen during rendering and chose its wedge direction from
+  screen position (`b.y() < a.y()`), which says nothing about whether the
+  hydrogen points towards or away from the viewer. The hydrogen is now added to
+  the molecule, survives save and reload, is selectable, and its wedge direction
+  is chosen by re-perceiving the descriptor. Placement uses the direction with
+  the most clearance rather than simply opposing the mean of the three bonds.
+  Enable with **Tools → Show implicit hydrogens** or
+  `XDRAWCHEM_SHOW_IMPLICIT_H=1`; the default stays off. (issue #26)
 
 ### Bug Fixes
 - **CIP R/S descriptors were wrong, or missing entirely, for structures parsed
@@ -36,16 +63,46 @@ Entries are derived from the Debian changelog and commit history.
   `end()`. Reading a plain lactic-acid molfile crashed on Ubuntu 22.04 but not
   24.04 — the signature of undefined behaviour. The map is now keyed on the atom
   itself.
+- **Molfile import drew empty atom labels and extra hydrogens.** `Text::setText()`
+  ran before `setPoint()`, so every label had empty display text; wedge/hash was
+  stored only in `Bond::stereo` while the renderer reads `Bond::order`; and
+  `FromMolfile()` called OpenBabel's `AddHydrogens()`, turning a six-atom file
+  into twelve. Labels are now set after coordinates, wedges use the renderer's
+  representation, and import deletes explicit hydrogens instead of adding them.
+  (issue #32)
 - **Wedges were passed to OpenBabel as bond order 5 or 7.** A wedge bond read
   back into OpenBabel was interpreted as aromatic (5) or as a nonsense order (7),
   which broke stereochemistry perception for any structure containing a drawn
   wedge. Bond order is normalised to 1 with the wedge carried in the bond flags.
+- **Atom labels collided with bonds and with each other.** Labels were centred
+  exactly on their atom, so a bond ran through the glyphs and neighbouring labels
+  merged into one run of text; glucose's CH₂OH and ring hydroxyls came out as
+  "OHOH". Labels are now offset away from the mean direction of their neighbours,
+  with a relaxing pass that separates any that still collide. The bounding box
+  includes the offsets, so exports are not clipped. (issue #34)
+- **A ring double bond's second line could be drawn outside the ring.** The side
+  was chosen by counting bonds in angle buckets, which cannot tell which side of
+  the bond a neighbour is on; aspirin's carboxyl-bearing ring bond tied 2–2 and
+  fell outwards, drawing a spike across the ring. Ring bonds now choose the side
+  by projecting neighbours onto the perpendicular and taking the majority;
+  chain bonds keep the old rule. (issue #33)
+
+### Licensing
+- **XDrawChem's own source is now released under BSD-3-Clause.** Files that
+  belong to other projects keep their original GPL-2.0-or-later or LGPL-2.1
+  terms, and the vendored CoordGen is BSD-3-Clause; see `THIRD_PARTY_NOTICES.md`.
+  Distributed binaries remain GPL-2.0 because OpenBabel is linked into the
+  application — the BSD grant lets the XDrawChem code be reused elsewhere
+  without imposing GPL terms on that reuse.
 
 ### Behaviour
 - **CIP labels remain off by default.** Enable with **Tools → Show CIP labels**
   or by setting `XDRAWCHEM_ENABLE_CIP_LABELS=1`. The descriptors are now
   trustworthy, but displaying them is still opt-in: they are one more thing on
   the canvas, and most drawings do not need them.
+- Heteroatom labels sit slightly further from their atoms than before, and
+  labels near a collision are pushed further still; this is the intended effect
+  of making label placement collision-aware on every structure.
 - R/S ranking implements the CIP hierarchy rule to four bonds deep and does not
   cover sequence-rule sub-rules 3–5, stereogenic lone pairs, or
   pseudoasymmetric `r`/`s`. See `doc/STEREOCHEMISTRY.md` for the exact scope.
